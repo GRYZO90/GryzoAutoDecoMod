@@ -1,3 +1,4 @@
+
 name: Build Auto Deco
 
 on:
@@ -31,7 +32,7 @@ jobs:
 
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
-       with:
+        with:
           sdk: latest
           bindings: geode-sdk/bindings
           bindings-ref: main
