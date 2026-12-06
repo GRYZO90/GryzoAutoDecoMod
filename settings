@@ -1,0 +1,51 @@
+{
+    "geode": "6.1.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091",
+        "mac": "2.2091"
+    },
+    "id": "gryzo.autodecomod",
+    "name": "AutoDeco",
+    "version": "v1.0.0",
+    "developer": "Gryzo",
+    "description": "Auto Deco mod for Geometry Dash",
+    "settings": {
+        "show-editor-button": {
+            "type": "bool",
+            "name": "Show editor button",
+            "description": "Show the floating Deco button inside the level editor.",
+            "default": true
+        },
+        "button-position": {
+            "type": "string",
+            "name": "Button position",
+            "description": "Where the floating button appears in the editor.",
+            "default": "Top Left",
+            "one-of": ["Top Left", "Top Right", "Left", "Right", "Hidden"]
+        },
+        "button-offset-x": {
+            "type": "int",
+            "name": "Button offset X",
+            "description": "Moves the button horizontally.",
+            "default": 0,
+            "min": -200,
+            "max": 200
+        },
+        "button-offset-y": {
+            "type": "int",
+            "name": "Button offset Y",
+            "description": "Moves the button vertically.",
+            "default": 0,
+            "min": -200,
+            "max": 200
+        },
+        "open-popup-keybind": {
+            "type": "keybind",
+            "name": "Open Auto Deco",
+            "description": "Keybind that opens the Auto Deco popup in the editor (desktop only).",
+            "default": "Ctrl+Shift+D",
+            "platforms": ["win", "mac"]
+        }
+    }
+}
