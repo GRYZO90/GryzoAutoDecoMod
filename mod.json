@@ -1,15 +1,16 @@
 {
-"geode": "6.1.0",
-"gd": {
-    "win": "2.2091",
-    "android": "2.2091",
-    "mac": "2.2091"
+{
+    "geode": "6.1.0",
+    "gd": {
+        "win": "2.2091",
+        "android": "2.2091",
+        "mac": "2.2091"
+    },
+    "id": "gryzo.autodecomod",
+    "name": "AutoDeco",
+    "version": "v1.0.0",
+    "developer": "Gryzo"
 }
-	},
-	"id": "gryzo.autodecomod",
-	"name": "Auto Deco",
-	"version": "v1.0.0",
-	"developer": "Gryzo",
 	"description": "One-click layout decoration with presets like Slaughterhouse and Acheron.",
 	"tags": ["editor", "utility", "customization"],
 	"settings": {
