@@ -1,0 +1,14 @@
+$Zip = "$HOME\Downloads\Build Output.zip"
+$GD  = "C:\Program Files (x86)\Steam\steamapps\common\Geometry Dash"
+$Tmp = Join-Path $env:TEMP "autodeco-extract"
+
+Remove-Item $Tmp -Recurse -Force -ErrorAction SilentlyContinue
+Expand-Archive -Path $Zip -DestinationPath $Tmp -Force
+
+$mods = Join-Path $GD "geode\mods"
+New-Item -ItemType Directory -Path $mods -Force | Out-Null
+
+Get-ChildItem $Tmp -Recurse -Filter *.geode | ForEach-Object {
+    Copy-Item $_.FullName -Destination $mods -Force
+    Write-Host "Zainstalowano: $($_.Name)"
+}
