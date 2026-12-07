@@ -16,7 +16,6 @@ constexpr float GRID_SIZE = 30.0f;
 constexpr float HALF_GRID = 15.0f;
 constexpr int MAX_SAFE_OBJECTS = 39000;
 
-// --- Typy zgodności dla Bridge.cpp / DecoPopup.cpp ---
 enum class Kind {
     Solid,
     Partial,
@@ -35,7 +34,18 @@ struct LayoutObject {
 struct Options {
     int maxToAdd = 1500;
     bool selectedOnly = false;
+    std::string preset;
     std::string presetOverride;
+
+    bool background = true;
+    bool blocks = true;
+    bool spikes = true;
+    bool saws = true;
+    bool pulses = true;
+    bool glow = true;
+    bool airDeco = true;
+    bool detail = true;
+    bool colors = true;
 };
 
 struct RunResult {
@@ -47,7 +57,6 @@ struct RunResult {
     bool ok = true;
 };
 
-// --- Nowe struktury silnika 5 modułów ---
 enum class DecoStyle {
     Acheron,
     SonicWave,
@@ -134,5 +143,7 @@ public:
 };
 
 } // namespace gryzo::deco
+
+namespace autodeco = gryzo::deco;
 
 #endif // GRYZO_AUTODECOMOD_GENERATOR_HPP
