@@ -155,7 +155,6 @@ public:
     ) const;
 };
 
-} // namespace gryzo::deco
 
 namespace autodeco = gryzo::deco;
 
