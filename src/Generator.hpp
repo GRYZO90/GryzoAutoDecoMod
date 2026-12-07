@@ -1,65 +1,104 @@
 #pragma once
 
-// Pure C++ (no Geode types): turns a description of the layout into GD object
-// strings. Bridge.cpp feeds it real editor objects and hands the result to
-// LevelEditorLayer::createObjectsFromString. Because it has no game
-// dependencies it can be (and is) tested natively - see tests/.
-
-#include "Presets.hpp"
-
-#include <cstdint>
-#include <string>
 #include <vector>
+#include <string>
+#include <utility>
+#include <cstdint>
 
-namespace autodeco {
+class LevelEditorLayer;
 
-enum class Kind : uint8_t {
-    Decoration,  // ignored entirely
-    Solid,       // full 30x30 block: occupies its cell and gets edge decoration
-    Partial,     // slab / slope / scaled / rotated: occupies its cell, no edge decoration
-    Blocked      // hazard, orb, pad, portal, trigger...: cell is kept free of decoration
+namespace gryzo::deco {
+
+constexpr float GRID_SIZE = 30.0f;
+constexpr float HALF_GRID = 15.0f;
+constexpr int MAX_SAFE_OBJECTS = 39000;
+
+enum class DecoStyle {
+    Acheron,
+    SonicWave,
+    Slaughterhouse,
+    Balanced
 };
 
-struct LayoutObject {
-    float x = 0.f, y = 0.f;     // GD position (30 units per block)
-    Kind  kind = Kind::Blocked;
-    bool  selected = true;      // false = not an edge source (but still counts as occupied)
+enum class GeometryType {
+    None,
+    FlatSurface,
+    StairsUp,
+    StairsDown,
+    Tunnel,
+    TightPassage
 };
 
-struct Options {
-    int      presetIndex = 0;
-    float    density = 0.6f;    // 0..1
-    uint32_t seed = 1;
+struct GridCell {
+    int gridX = 0;
+    int gridY = 0;
+    int objectID = 0;
+    bool isSolid = false;
+    bool isHazard = false;
 
-    bool outlines    = true;
-    bool glow        = true;
-    bool topDecor    = true;
-    bool groundDecor = true;
-    bool hangDecor   = true;
-    bool sideDecor   = false;
-    bool props       = true;
-    bool background  = true;
-    bool colors      = true;    // add colour triggers that apply the palette
+    bool hasTop = false;
+    bool hasBottom = false;
+    bool hasLeft = false;
+    bool hasRight = false;
 
-    // UI-level flags (used by the editor bridge, ignored by the generator)
-    bool selectedOnly = false;
-    bool replaceLast  = true;
-
-    int  baseChannel   = 981;   // deco colour channels: base .. base+5
-    bool recolorLayout = true;  // also colour the built-in "Obj" channel (default blocks)
-    int  editorLayer   = 0;     // 0 = leave on the default editor layer
-    int  maxObjects    = 8000;
+    int structureHeight = 0;
+    int emptySpaceAbove = 0;
+    GeometryType geometry = GeometryType::None;
+    int groupId = -1;
 };
 
-struct Output {
-    std::vector<std::string> chunks;  // ';'-terminated object strings, split into manageable pieces
-    int  objectCount = 0;             // decoration objects (not counting colour triggers)
-    int  triggerCount = 0;
-    int  sourceCount = 0;             // number of layout blocks that were decorated
-    bool capped = false;              // hit Options::maxObjects
-    std::string error;                // non-empty -> nothing was generated
+struct GeometryGroup {
+    int id = 0;
+    GeometryType type = GeometryType::None;
+    std::vector<std::pair<int, int>> cells;
+    int startX = 0;
+    int startY = 0;
 };
 
-Output generate(std::vector<LayoutObject> const& layout, Options const& opt);
+struct StyleScores {
+    float acheron = 0.0f;
+    float sonicWave = 0.0f;
+    float slaughterhouse = 0.0f;
+    DecoStyle detected = DecoStyle::Balanced;
+};
 
-}  // namespace autodeco
+struct DecoPlanItem {
+    float x = 0.0f;
+    float y = 0.0f;
+    int objectID = 0;
+    float scale = 1.0f;
+    float rotation = 0.0f;
+    int zOrder = 1;
+};
+
+struct GenerationReport {
+    int analyzedBlocks = 0;
+    int detectedGroups = 0;
+    int plannedObjects = 0;
+    int actuallyAddedObjects = 0;
+    DecoStyle style = DecoStyle::Balanced;
+};
+
+uint64_t packKey(int x, int y);
+int toGridX(float worldX);
+int toGridY(float worldY);
+float toWorldX(int gridX);
+float toWorldY(int gridY);
+bool isHazardID(int id);
+bool isSolidBlockID(int id);
+const char* styleToString(DecoStyle style);
+
+class AutoDecoGenerator {
+public:
+    GenerationReport run(LevelEditorLayer* editor, int maxToAdd = 1500);
+
+    // Pomocnicze metody pozwalające testować logikę także bez aktywnego edytora
+    StyleScores evaluateStyle(const std::vector<GridCell>& cells, const std::vector<GeometryGroup>& groups) const;
+    std::vector<DecoPlanItem> planDecorations(
+        const std::vector<GeometryGroup>& groups,
+        DecoStyle style,
+        int maxToAdd = 1500
+    ) const;
+};
+
+} // namespace gryzo::deco
