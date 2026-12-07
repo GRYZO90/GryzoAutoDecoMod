@@ -16,6 +16,38 @@ constexpr float GRID_SIZE = 30.0f;
 constexpr float HALF_GRID = 15.0f;
 constexpr int MAX_SAFE_OBJECTS = 39000;
 
+// --- Typy zgodności dla Bridge.cpp / DecoPopup.cpp ---
+enum class Kind {
+    Solid,
+    Partial,
+    Blocked,
+    Decoration
+};
+
+struct LayoutObject {
+    float x = 0.0f;
+    float y = 0.0f;
+    int objectID = 0;
+    Kind kind = Kind::Solid;
+    bool selected = false;
+};
+
+struct Options {
+    int maxToAdd = 1500;
+    bool selectedOnly = false;
+    std::string presetOverride;
+};
+
+struct RunResult {
+    int analyzedBlocks = 0;
+    int detectedGroups = 0;
+    int plannedObjects = 0;
+    int actuallyAddedObjects = 0;
+    std::string styleName = "Balanced";
+    bool ok = true;
+};
+
+// --- Nowe struktury silnika 5 modułów ---
 enum class DecoStyle {
     Acheron,
     SonicWave,
@@ -74,13 +106,7 @@ struct DecoPlanItem {
     int zOrder = 1;
 };
 
-struct GenerationReport {
-    int analyzedBlocks = 0;
-    int detectedGroups = 0;
-    int plannedObjects = 0;
-    int actuallyAddedObjects = 0;
-    DecoStyle style = DecoStyle::Balanced;
-};
+using GenerationReport = RunResult;
 
 uint64_t packKey(int x, int y);
 int toGridX(float worldX);
@@ -89,11 +115,15 @@ float toWorldX(int gridX);
 float toWorldY(int gridY);
 bool isHazardID(int id);
 bool isSolidBlockID(int id);
+bool isDecoId(int id);
 const char* styleToString(DecoStyle style);
+
+RunResult decorateEditor(Options const& opt);
 
 class AutoDecoGenerator {
 public:
-    GenerationReport run(LevelEditorLayer* editor, int maxToAdd = 1500);
+    RunResult run(LevelEditorLayer* editor, int maxToAdd = 1500, bool selectedOnly = false);
+    RunResult runWithOptions(Options const& opt);
 
     StyleScores evaluateStyle(const std::vector<GridCell>& cells, const std::vector<GeometryGroup>& groups) const;
     std::vector<DecoPlanItem> planDecorations(
