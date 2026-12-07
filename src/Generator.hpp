@@ -155,7 +155,6 @@ public:
     ) const;
 };
 
-
-namespace autodeco = gryzo::deco;
+} // namespace gryzo::deco
 
 #endif // GRYZO_AUTODECOMOD_GENERATOR_HPP
