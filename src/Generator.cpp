@@ -46,7 +46,11 @@ bool isHazardID(int id) {
 }
 
 bool isSolidBlockID(int id) {
-    return !isHazardID(id) && id > 0;
+    return !isHazardID(id) && !isDecoId(id) && id > 0;
+}
+
+bool isDecoId(int id) {
+    return id == 175 || id == 176 || id == 177 || id == 178 || id == 179;
 }
 
 const char* styleToString(DecoStyle style) {
@@ -56,6 +60,11 @@ const char* styleToString(DecoStyle style) {
         case DecoStyle::Slaughterhouse: return "Slaughterhouse";
         default: return "Balanced";
     }
+}
+
+RunResult decorateEditor(Options const& opt) {
+    AutoDecoGenerator gen;
+    return gen.runWithOptions(opt);
 }
 
 StyleScores AutoDecoGenerator::evaluateStyle(
@@ -177,9 +186,14 @@ std::vector<DecoPlanItem> AutoDecoGenerator::planDecorations(
     return plan;
 }
 
-GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) {
-    GenerationReport report;
+RunResult AutoDecoGenerator::runWithOptions(Options const& opt) {
+    return run(LevelEditorLayer::get(), opt.maxToAdd, opt.selectedOnly);
+}
+
+RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool selectedOnly) {
+    RunResult report;
     if (!editor || !editor->m_objects) {
+        report.ok = false;
         log::warn("[GryzoAutoDecoMod] Brak aktywnego LevelEditorLayer lub m_objects.");
         return report;
     }
@@ -191,6 +205,8 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
 
     for (auto* obj : CCArrayExt<GameObject*>(editor->m_objects)) {
         if (!obj) continue;
+        if (selectedOnly && !obj->m_isSelected) continue;
+
         int id = obj->m_objectID;
         auto pos = obj->getPosition();
         int gx = toGridX(pos.x);
@@ -377,7 +393,7 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
 
     // 3. ROZPOZNAWANIE STYLU
     StyleScores styleScores = evaluateStyle(allCells, groups);
-    report.style = styleScores.detected;
+    report.styleName = styleToString(styleScores.detected);
 
     // 4. INTELIGENTNE DEKOROWANIE
     std::vector<DecoPlanItem> plan = planDecorations(groups, styleScores.detected, maxToAdd);
@@ -409,7 +425,7 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
 
     log::info(
         "[GryzoAutoDecoMod] Styl: {} | Grupy: {} | Plan: {} | Faktycznie dodano: {} (licznik: {})",
-        styleToString(report.style),
+        report.styleName,
         report.detectedGroups,
         report.plannedObjects,
         realDelta,
