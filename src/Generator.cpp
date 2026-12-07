@@ -65,25 +65,4 @@ StyleScores AutoDecoGenerator::evaluateStyle(
     }
 
     scores.acheron = tight * 3.0f + tunnels * 2.0f;
-    scores.sonicWave = stairs * 3.0f + flats * 1.5f;
-    scores.slaughterhouse = flats * 2.5f + stairs * 1.0f;
-
-    float best = std::max({scores.acheron, scores.sonicWave, scores.slaughterhouse});
-    if (best < 2.0f) scores.detected = DecoStyle::Balanced;
-    else if (scores.acheron >= scores.sonicWave && scores.acheron >= scores.slaughterhouse)
-        scores.detected = DecoStyle::Acheron;
-    else if (scores.sonicWave >= scores.slaughterhouse)
-        scores.detected = DecoStyle::SonicWave;
-    else
-        scores.detected = DecoStyle::Slaughterhouse;
-
-    return scores;
-}
-
-std::vector<DecoPlanItem> AutoDecoGenerator::planDecorations(
-    const std::vector<GeometryGroup>& groups,
-    DecoStyle style,
-    int maxToAdd,
-    float density,
-    uint32_t seed) const
-{
+    scores.sonicWave = stairs * 3.0f + flats * 
