@@ -1,5 +1,5 @@
 #pragma once
-using namespace autodeco;
+
 #include "Generator.hpp"
 #include "Presets.hpp"
 
@@ -16,4 +16,3 @@ RunResult decorateEditor(Options const& opt);
 RunResult removeDeco(bool lastRunOnly);
 
 }  // namespace autodeco
-
