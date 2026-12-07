@@ -33,19 +33,28 @@ struct LayoutObject {
 
 struct Options {
     int maxToAdd = 1500;
+    int maxObjects = 1500;
     bool selectedOnly = false;
     std::string preset;
     std::string presetOverride;
 
-    bool background = true;
-    bool blocks = true;
-    bool spikes = true;
-    bool saws = true;
-    bool pulses = true;
+    int presetIndex = 0;
+    float density = 0.6f;
+    uint32_t seed = 0;
+    int baseChannel = 1;
+    bool recolorLayout = false;
+    int editorLayer = 0;
+
+    bool outlines = true;
     bool glow = true;
-    bool airDeco = true;
-    bool detail = true;
+    bool topDecor = true;
+    bool groundDecor = true;
+    bool hangDecor = true;
+    bool sideDecor = false;
+    bool props = true;
+    bool background = true;
     bool colors = true;
+    bool replaceLast = true;
 };
 
 struct RunResult {
@@ -54,6 +63,7 @@ struct RunResult {
     int plannedObjects = 0;
     int actuallyAddedObjects = 0;
     std::string styleName = "Balanced";
+    std::string message;
     bool ok = true;
 };
 
@@ -128,6 +138,7 @@ bool isDecoId(int id);
 const char* styleToString(DecoStyle style);
 
 RunResult decorateEditor(Options const& opt);
+RunResult removeDeco(bool undoLast);
 
 class AutoDecoGenerator {
 public:
@@ -138,7 +149,9 @@ public:
     std::vector<DecoPlanItem> planDecorations(
         const std::vector<GeometryGroup>& groups,
         DecoStyle style,
-        int maxToAdd = 1500
+        int maxToAdd = 1500,
+        float density = 0.6f,
+        uint32_t seed = 0
     ) const;
 };
 
