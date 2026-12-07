@@ -1,5 +1,5 @@
 #pragma once
-
+using namespace autodeco;
 #include "Generator.hpp"
 #include "Presets.hpp"
 
