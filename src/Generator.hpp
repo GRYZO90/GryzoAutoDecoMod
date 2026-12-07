@@ -1,3 +1,6 @@
+#ifndef GRYZO_AUTODECOMOD_GENERATOR_HPP
+#define GRYZO_AUTODECOMOD_GENERATOR_HPP
+
 #pragma once
 
 #include <vector>
@@ -101,3 +104,5 @@ public:
 };
 
 } // namespace gryzo::deco
+
+#endif // GRYZO_AUTODECOMOD_GENERATOR_HPP
