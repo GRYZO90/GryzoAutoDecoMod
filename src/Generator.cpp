@@ -11,6 +11,15 @@ using namespace geode::prelude;
 
 namespace gryzo::deco {
 
+namespace {
+
+bool isSolidAt(const std::unordered_map<uint64_t, GridCell>& gridMap, int x, int y) {
+    auto it = gridMap.find(packKey(x, y));
+    return it != gridMap.end() && it->second.isSolid;
+}
+
+} // namespace
+
 uint64_t packKey(int x, int y) {
     return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) |
            static_cast<uint32_t>(y);
@@ -216,21 +225,15 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
     allCells.reserve(gridMap.size());
 
     for (auto& [key, cell] : gridMap) {
-        auto topIt = gridMap.find(packKey(cell.gridX, cell.gridY + 1));
-        auto botIt = gridMap.find(packKey(cell.gridX, cell.gridY - 1));
-        auto lftIt = gridMap.find(packKey(cell.gridX - 1, cell.gridY));
-        auto rgtIt = gridMap.find(packKey(cell.gridX + 1, cell.gridY));
-
-        cell.hasTop    = (topIt != gridMap.end()) && topIt->second.isSolid;
-        cell.hasBottom = (botIt != gridMap.end()) && botIt->second.isSolid;
-        cell.hasLeft   = (lftIt != gridMap.end()) && lftIt->second.isSolid;
-        cell.hasRight  = (rgtIt != gridMap.end()) && rgtIt->second.isSolid;
+        cell.hasTop    = isSolidAt(gridMap, cell.gridX, cell.gridY + 1);
+        cell.hasBottom = isSolidAt(gridMap, cell.gridX, cell.gridY - 1);
+        cell.hasLeft   = isSolidAt(gridMap, cell.gridX - 1, cell.gridY);
+        cell.hasRight  = isSolidAt(gridMap, cell.gridX + 1, cell.gridY);
 
         int h = cell.isSolid ? 1 : 0;
         int checkY = cell.gridY - 1;
         while (checkY >= minY - 10) {
-            auto it = gridMap.find(packKey(cell.gridX, checkY));
-            if (it != gridMap.end() && it->second.isSolid) {
+            if (isSolidAt(gridMap, cell.gridX, checkY)) {
                 h++;
                 checkY--;
             } else {
@@ -241,8 +244,7 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
 
         int emptyAbove = 0;
         for (int y = cell.gridY + 1; y <= maxY + 8; ++y) {
-            auto it = gridMap.find(packKey(cell.gridX, y));
-            if (it != gridMap.end() && it->second.isSolid) {
+            if (isSolidAt(gridMap, cell.gridX, y)) {
                 break;
             }
             emptyAbove++;
@@ -301,17 +303,19 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
             }
 
             if (!cell.hasTop &&
-                gridMap.contains(packKey(x + 1, y + 1)) && gridMap[packKey(x + 1, y + 1)].isSolid &&
-                gridMap.contains(packKey(x + 2, y + 2)) && gridMap[packKey(x + 2, y + 2)].isSolid) {
+                isSolidAt(gridMap, x + 1, y + 1) &&
+                isSolidAt(gridMap, x + 2, y + 2)) {
                 GeometryGroup grp;
                 grp.id = nextGroupId++;
                 grp.type = GeometryType::StairsUp;
                 grp.startX = x;
                 grp.startY = y;
                 int cx = x, cy = y;
-                while (gridMap.contains(packKey(cx, cy)) && gridMap[packKey(cx, cy)].isSolid && gridMap[packKey(cx, cy)].groupId == -1) {
-                    gridMap[packKey(cx, cy)].geometry = GeometryType::StairsUp;
-                    gridMap[packKey(cx, cy)].groupId = grp.id;
+                while (isSolidAt(gridMap, cx, cy)) {
+                    auto& stepCell = gridMap[packKey(cx, cy)];
+                    if (stepCell.groupId != -1) break;
+                    stepCell.geometry = GeometryType::StairsUp;
+                    stepCell.groupId = grp.id;
                     grp.cells.push_back({cx, cy});
                     cx += 1;
                     cy += 1;
@@ -321,17 +325,19 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
             }
 
             if (!cell.hasTop &&
-                gridMap.contains(packKey(x + 1, y - 1)) && gridMap[packKey(x + 1, y - 1)].isSolid &&
-                gridMap.contains(packKey(x + 2, y - 2)) && gridMap[packKey(x + 2, y - 2)].isSolid) {
+                isSolidAt(gridMap, x + 1, y - 1) &&
+                isSolidAt(gridMap, x + 2, y - 2)) {
                 GeometryGroup grp;
                 grp.id = nextGroupId++;
                 grp.type = GeometryType::StairsDown;
                 grp.startX = x;
                 grp.startY = y;
                 int cx = x, cy = y;
-                while (gridMap.contains(packKey(cx, cy)) && gridMap[packKey(cx, cy)].isSolid && gridMap[packKey(cx, cy)].groupId == -1) {
-                    gridMap[packKey(cx, cy)].geometry = GeometryType::StairsDown;
-                    gridMap[packKey(cx, cy)].groupId = grp.id;
+                while (isSolidAt(gridMap, cx, cy)) {
+                    auto& stepCell = gridMap[packKey(cx, cy)];
+                    if (stepCell.groupId != -1) break;
+                    stepCell.geometry = GeometryType::StairsDown;
+                    stepCell.groupId = grp.id;
                     grp.cells.push_back({cx, cy});
                     cx += 1;
                     cy -= 1;
@@ -340,18 +346,24 @@ GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) 
                 continue;
             }
 
+            auto right1 = gridMap.find(packKey(x + 1, y));
+            auto right2 = gridMap.find(packKey(x + 2, y));
             if (!cell.hasTop &&
-                gridMap.contains(packKey(x + 1, y)) && gridMap[packKey(x + 1, y)].isSolid && !gridMap[packKey(x + 1, y)].hasTop &&
-                gridMap.contains(packKey(x + 2, y)) && gridMap[packKey(x + 2, y)].isSolid && !gridMap[packKey(x + 2, y)].hasTop) {
+                right1 != gridMap.end() && right1->second.isSolid && !right1->second.hasTop &&
+                right2 != gridMap.end() && right2->second.isSolid && !right2->second.hasTop) {
                 GeometryGroup grp;
                 grp.id = nextGroupId++;
                 grp.type = GeometryType::FlatSurface;
                 grp.startX = x;
                 grp.startY = y;
                 int cx = x;
-                while (gridMap.contains(packKey(cx, y)) && gridMap[packKey(cx, y)].isSolid && !gridMap[packKey(cx, y)].hasTop && gridMap[packKey(cx, y)].groupId == -1) {
-                    gridMap[packKey(cx, y)].geometry = GeometryType::FlatSurface;
-                    gridMap[packKey(cx, y)].groupId = grp.id;
+                while (true) {
+                    auto flatIt = gridMap.find(packKey(cx, y));
+                    if (flatIt == gridMap.end() || !flatIt->second.isSolid || flatIt->second.hasTop || flatIt->second.groupId != -1) {
+                        break;
+                    }
+                    flatIt->second.geometry = GeometryType::FlatSurface;
+                    flatIt->second.groupId = grp.id;
                     grp.cells.push_back({cx, y});
                     cx += 1;
                 }
