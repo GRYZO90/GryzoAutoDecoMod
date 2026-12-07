@@ -8,9 +8,7 @@
 namespace autodeco {
 
 using Options = gryzo::deco::Options;
-using RunResult = gryzo::deco::RunResult;   // albo zostaw własną wersję jeśli jest inna
-
-// ... reszta deklaracji (decorateEditor, removeDeco, editorIsOpen itd.) zostaje
+using RunResult = gryzo::deco::RunResult;
 
 bool editorIsOpen();
 bool hasUndoableRun();
