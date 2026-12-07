@@ -86,4 +86,18 @@ RunResult removeDeco(bool lastRunOnly) {
             res.message = "Nothing to undo.";
             return res;
         }
-        int removed = 
+        int removed = removeTagged(lel, g_runs.back());
+        g_runs.pop_back();
+        res.ok = removed > 0;
+        res.message = res.ok ? fmt::format("Removed {} objects", removed) : "Nothing to remove.";
+    } else {
+        int removed = removeTagged(lel, 0);
+        g_runs.clear();
+        res.ok = removed > 0;
+        res.message = res.ok ? fmt::format("Removed {} objects", removed) : "Nothing to remove.";
+    }
+
+    return res;
+}
+
+}  // namespace autodeco
