@@ -1,104 +1,410 @@
-#pragma once
+#include "Generator.hpp"
 
-#include <vector>
-#include <string>
-#include <utility>
-#include <cstdint>
+#include <Geode/Geode.hpp>
+#include <Geode/modify/LevelEditorLayer.hpp>
+#include <unordered_map>
+#include <cmath>
+#include <algorithm>
+#include <functional>
 
-class LevelEditorLayer;
+using namespace geode::prelude;
 
 namespace gryzo::deco {
 
-constexpr float GRID_SIZE = 30.0f;
-constexpr float HALF_GRID = 15.0f;
-constexpr int MAX_SAFE_OBJECTS = 39000;
+uint64_t packKey(int x, int y) {
+    return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) |
+           static_cast<uint32_t>(y);
+}
 
-enum class DecoStyle {
-    Acheron,
-    SonicWave,
-    Slaughterhouse,
-    Balanced
-};
+int toGridX(float worldX) {
+    return static_cast<int>(std::round((worldX - HALF_GRID) / GRID_SIZE));
+}
 
-enum class GeometryType {
-    None,
-    FlatSurface,
-    StairsUp,
-    StairsDown,
-    Tunnel,
-    TightPassage
-};
+int toGridY(float worldY) {
+    return static_cast<int>(std::round((worldY - HALF_GRID) / GRID_SIZE));
+}
 
-struct GridCell {
-    int gridX = 0;
-    int gridY = 0;
-    int objectID = 0;
-    bool isSolid = false;
-    bool isHazard = false;
+float toWorldX(int gridX) {
+    return static_cast<float>(gridX) * GRID_SIZE + HALF_GRID;
+}
 
-    bool hasTop = false;
-    bool hasBottom = false;
-    bool hasLeft = false;
-    bool hasRight = false;
+float toWorldY(int gridY) {
+    return static_cast<float>(gridY) * GRID_SIZE + HALF_GRID;
+}
 
-    int structureHeight = 0;
-    int emptySpaceAbove = 0;
-    GeometryType geometry = GeometryType::None;
-    int groupId = -1;
-};
+bool isHazardID(int id) {
+    return id == 8 || id == 9 || id == 39 || id == 103 || id == 1751 || id == 1752;
+}
 
-struct GeometryGroup {
-    int id = 0;
-    GeometryType type = GeometryType::None;
-    std::vector<std::pair<int, int>> cells;
-    int startX = 0;
-    int startY = 0;
-};
+bool isSolidBlockID(int id) {
+    return !isHazardID(id) && id > 0;
+}
 
-struct StyleScores {
-    float acheron = 0.0f;
-    float sonicWave = 0.0f;
-    float slaughterhouse = 0.0f;
-    DecoStyle detected = DecoStyle::Balanced;
-};
+const char* styleToString(DecoStyle style) {
+    switch (style) {
+        case DecoStyle::Acheron: return "Acheron";
+        case DecoStyle::SonicWave: return "Sonic Wave";
+        case DecoStyle::Slaughterhouse: return "Slaughterhouse";
+        default: return "Balanced";
+    }
+}
 
-struct DecoPlanItem {
-    float x = 0.0f;
-    float y = 0.0f;
-    int objectID = 0;
-    float scale = 1.0f;
-    float rotation = 0.0f;
-    int zOrder = 1;
-};
+StyleScores AutoDecoGenerator::evaluateStyle(
+    const std::vector<GridCell>& cells,
+    const std::vector<GeometryGroup>& groups
+) const {
+    StyleScores scores;
+    int tightCount = 0;
+    int tunnelCount = 0;
+    int stairsCount = 0;
+    int flatCount = 0;
+    int highStructures = 0;
 
-struct GenerationReport {
-    int analyzedBlocks = 0;
-    int detectedGroups = 0;
-    int plannedObjects = 0;
-    int actuallyAddedObjects = 0;
-    DecoStyle style = DecoStyle::Balanced;
-};
+    for (const auto& grp : groups) {
+        switch (grp.type) {
+            case GeometryType::TightPassage: tightCount++; break;
+            case GeometryType::Tunnel: tunnelCount++; break;
+            case GeometryType::StairsUp:
+            case GeometryType::StairsDown: stairsCount++; break;
+            case GeometryType::FlatSurface: flatCount++; break;
+            default: break;
+        }
+    }
 
-uint64_t packKey(int x, int y);
-int toGridX(float worldX);
-int toGridY(float worldY);
-float toWorldX(int gridX);
-float toWorldY(int gridY);
-bool isHazardID(int id);
-bool isSolidBlockID(int id);
-const char* styleToString(DecoStyle style);
+    for (const auto& cell : cells) {
+        if (cell.structureHeight >= 5) {
+            highStructures++;
+        }
+    }
 
-class AutoDecoGenerator {
-public:
-    GenerationReport run(LevelEditorLayer* editor, int maxToAdd = 1500);
+    scores.slaughterhouse = tightCount * 3.0f + tunnelCount * 2.0f + highStructures * 0.4f;
+    scores.sonicWave      = stairsCount * 2.5f + flatCount * 1.2f;
+    scores.acheron        = highStructures * 1.1f + flatCount * 1.5f + tightCount * 1.5f;
 
-    // Pomocnicze metody pozwalające testować logikę także bez aktywnego edytora
-    StyleScores evaluateStyle(const std::vector<GridCell>& cells, const std::vector<GeometryGroup>& groups) const;
-    std::vector<DecoPlanItem> planDecorations(
-        const std::vector<GeometryGroup>& groups,
-        DecoStyle style,
-        int maxToAdd = 1500
-    ) const;
-};
+    if (scores.slaughterhouse >= scores.sonicWave && scores.slaughterhouse >= scores.acheron && scores.slaughterhouse > 2.0f) {
+        scores.detected = DecoStyle::Slaughterhouse;
+    } else if (scores.sonicWave >= scores.acheron && scores.sonicWave > 2.0f) {
+        scores.detected = DecoStyle::SonicWave;
+    } else if (scores.acheron > 2.0f) {
+        scores.detected = DecoStyle::Acheron;
+    } else {
+        scores.detected = DecoStyle::Balanced;
+    }
+
+    return scores;
+}
+
+std::vector<DecoPlanItem> AutoDecoGenerator::planDecorations(
+    const std::vector<GeometryGroup>& groups,
+    DecoStyle style,
+    int maxToAdd
+) const {
+    std::vector<DecoPlanItem> plan;
+    if (maxToAdd <= 0) return plan;
+
+    plan.reserve(groups.size() * 2);
+
+    for (const auto& grp : groups) {
+        if (static_cast<int>(plan.size()) >= maxToAdd) break;
+        if (grp.cells.empty()) continue;
+
+        size_t seed = std::hash<int>{}(grp.startX) ^
+                      (std::hash<int>{}(grp.startY) << 1) ^
+                      static_cast<size_t>(grp.type);
+
+        int decoID = 175;
+        float scale = 1.0f;
+        int zOrder = 2;
+
+        switch (style) {
+            case DecoStyle::Slaughterhouse:
+                decoID = (seed % 2 == 0) ? 175 : 176;
+                scale = 0.85f;
+                zOrder = 3;
+                break;
+            case DecoStyle::SonicWave:
+                decoID = (seed % 2 == 0) ? 177 : 178;
+                scale = 1.0f;
+                zOrder = 2;
+                break;
+            case DecoStyle::Acheron:
+                decoID = (seed % 2 == 0) ? 175 : 179;
+                scale = 0.9f;
+                zOrder = 2;
+                break;
+            case DecoStyle::Balanced:
+            default:
+                decoID = 175;
+                scale = 1.0f;
+                zOrder = 2;
+                break;
+        }
+
+        for (size_t i = 0; i < grp.cells.size(); ++i) {
+            if (static_cast<int>(plan.size()) >= maxToAdd) break;
+
+            int gx = grp.cells[i].first;
+            int gy = grp.cells[i].second;
+
+            float rot = 0.0f;
+            if (grp.type == GeometryType::StairsUp) rot = -45.0f;
+            else if (grp.type == GeometryType::StairsDown) rot = 45.0f;
+
+            if (grp.type == GeometryType::FlatSurface && (i % 2 == 1) && style == DecoStyle::SonicWave) {
+                continue;
+            }
+
+            DecoPlanItem item;
+            item.x = toWorldX(gx);
+            item.y = toWorldY(gy);
+            item.objectID = decoID;
+            item.scale = scale;
+            item.rotation = rot;
+            item.zOrder = zOrder;
+            plan.push_back(item);
+        }
+    }
+
+    return plan;
+}
+
+GenerationReport AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd) {
+    GenerationReport report;
+    if (!editor || !editor->m_objects) {
+        log::warn("[GryzoAutoDecoMod] Brak aktywnego LevelEditorLayer lub m_objects.");
+        return report;
+    }
+
+    // 1. ANALIZA BLOKÓW
+    std::unordered_map<uint64_t, GridCell> gridMap;
+    int minX = 0, maxX = 0, minY = 0, maxY = 0;
+    bool hasAny = false;
+
+    for (auto* obj : CCArrayExt<GameObject*>(editor->m_objects)) {
+        if (!obj) continue;
+        int id = obj->m_objectID;
+        auto pos = obj->getPosition();
+        int gx = toGridX(pos.x);
+        int gy = toGridY(pos.y);
+
+        if (!hasAny) {
+            minX = maxX = gx;
+            minY = maxY = gy;
+            hasAny = true;
+        } else {
+            minX = std::min(minX, gx);
+            maxX = std::max(maxX, gx);
+            minY = std::min(minY, gy);
+            maxY = std::max(maxY, gy);
+        }
+
+        uint64_t key = packKey(gx, gy);
+        auto& cell = gridMap[key];
+        cell.gridX = gx;
+        cell.gridY = gy;
+        cell.objectID = id;
+        cell.isHazard = isHazardID(id);
+        cell.isSolid = isSolidBlockID(id);
+    }
+
+    report.analyzedBlocks = static_cast<int>(gridMap.size());
+    if (!hasAny) {
+        return report;
+    }
+
+    std::vector<GridCell> allCells;
+    allCells.reserve(gridMap.size());
+
+    for (auto& [key, cell] : gridMap) {
+        auto topIt = gridMap.find(packKey(cell.gridX, cell.gridY + 1));
+        auto botIt = gridMap.find(packKey(cell.gridX, cell.gridY - 1));
+        auto lftIt = gridMap.find(packKey(cell.gridX - 1, cell.gridY));
+        auto rgtIt = gridMap.find(packKey(cell.gridX + 1, cell.gridY));
+
+        cell.hasTop    = (topIt != gridMap.end()) && topIt->second.isSolid;
+        cell.hasBottom = (botIt != gridMap.end()) && botIt->second.isSolid;
+        cell.hasLeft   = (lftIt != gridMap.end()) && lftIt->second.isSolid;
+        cell.hasRight  = (rgtIt != gridMap.end()) && rgtIt->second.isSolid;
+
+        int h = cell.isSolid ? 1 : 0;
+        int checkY = cell.gridY - 1;
+        while (checkY >= minY - 10) {
+            auto it = gridMap.find(packKey(cell.gridX, checkY));
+            if (it != gridMap.end() && it->second.isSolid) {
+                h++;
+                checkY--;
+            } else {
+                break;
+            }
+        }
+        cell.structureHeight = h;
+
+        int emptyAbove = 0;
+        for (int y = cell.gridY + 1; y <= maxY + 8; ++y) {
+            auto it = gridMap.find(packKey(cell.gridX, y));
+            if (it != gridMap.end() && it->second.isSolid) {
+                break;
+            }
+            emptyAbove++;
+        }
+        cell.emptySpaceAbove = emptyAbove;
+        allCells.push_back(cell);
+    }
+
+    // 2. ANALIZA GEOMETRII
+    std::vector<GeometryGroup> groups;
+    int nextGroupId = 0;
+
+    for (int y = minY; y <= maxY; ++y) {
+        for (int x = minX; x <= maxX; ++x) {
+            auto it = gridMap.find(packKey(x, y));
+            if (it == gridMap.end() || !it->second.isSolid) continue;
+
+            GridCell& cell = it->second;
+            if (cell.groupId != -1) continue;
+
+            bool hasCeilingAbove = false;
+            int gapToCeiling = 0;
+            for (int cy = y + 1; cy <= y + 5; ++cy) {
+                auto ceilIt = gridMap.find(packKey(x, cy));
+                if (ceilIt != gridMap.end() && ceilIt->second.isSolid && !ceilIt->second.hasBottom) {
+                    hasCeilingAbove = true;
+                    gapToCeiling = cy - y - 1;
+                    break;
+                }
+            }
+
+            if (!cell.hasTop && hasCeilingAbove && gapToCeiling <= 2) {
+                GeometryGroup grp;
+                grp.id = nextGroupId++;
+                grp.type = GeometryType::TightPassage;
+                grp.startX = x;
+                grp.startY = y;
+                grp.cells.push_back({x, y});
+                cell.geometry = GeometryType::TightPassage;
+                cell.groupId = grp.id;
+                groups.push_back(std::move(grp));
+                continue;
+            }
+
+            if (!cell.hasTop && hasCeilingAbove && gapToCeiling <= 4) {
+                GeometryGroup grp;
+                grp.id = nextGroupId++;
+                grp.type = GeometryType::Tunnel;
+                grp.startX = x;
+                grp.startY = y;
+                grp.cells.push_back({x, y});
+                cell.geometry = GeometryType::Tunnel;
+                cell.groupId = grp.id;
+                groups.push_back(std::move(grp));
+                continue;
+            }
+
+            if (!cell.hasTop &&
+                gridMap.contains(packKey(x + 1, y + 1)) && gridMap[packKey(x + 1, y + 1)].isSolid &&
+                gridMap.contains(packKey(x + 2, y + 2)) && gridMap[packKey(x + 2, y + 2)].isSolid) {
+                GeometryGroup grp;
+                grp.id = nextGroupId++;
+                grp.type = GeometryType::StairsUp;
+                grp.startX = x;
+                grp.startY = y;
+                int cx = x, cy = y;
+                while (gridMap.contains(packKey(cx, cy)) && gridMap[packKey(cx, cy)].isSolid && gridMap[packKey(cx, cy)].groupId == -1) {
+                    gridMap[packKey(cx, cy)].geometry = GeometryType::StairsUp;
+                    gridMap[packKey(cx, cy)].groupId = grp.id;
+                    grp.cells.push_back({cx, cy});
+                    cx += 1;
+                    cy += 1;
+                }
+                groups.push_back(std::move(grp));
+                continue;
+            }
+
+            if (!cell.hasTop &&
+                gridMap.contains(packKey(x + 1, y - 1)) && gridMap[packKey(x + 1, y - 1)].isSolid &&
+                gridMap.contains(packKey(x + 2, y - 2)) && gridMap[packKey(x + 2, y - 2)].isSolid) {
+                GeometryGroup grp;
+                grp.id = nextGroupId++;
+                grp.type = GeometryType::StairsDown;
+                grp.startX = x;
+                grp.startY = y;
+                int cx = x, cy = y;
+                while (gridMap.contains(packKey(cx, cy)) && gridMap[packKey(cx, cy)].isSolid && gridMap[packKey(cx, cy)].groupId == -1) {
+                    gridMap[packKey(cx, cy)].geometry = GeometryType::StairsDown;
+                    gridMap[packKey(cx, cy)].groupId = grp.id;
+                    grp.cells.push_back({cx, cy});
+                    cx += 1;
+                    cy -= 1;
+                }
+                groups.push_back(std::move(grp));
+                continue;
+            }
+
+            if (!cell.hasTop &&
+                gridMap.contains(packKey(x + 1, y)) && gridMap[packKey(x + 1, y)].isSolid && !gridMap[packKey(x + 1, y)].hasTop &&
+                gridMap.contains(packKey(x + 2, y)) && gridMap[packKey(x + 2, y)].isSolid && !gridMap[packKey(x + 2, y)].hasTop) {
+                GeometryGroup grp;
+                grp.id = nextGroupId++;
+                grp.type = GeometryType::FlatSurface;
+                grp.startX = x;
+                grp.startY = y;
+                int cx = x;
+                while (gridMap.contains(packKey(cx, y)) && gridMap[packKey(cx, y)].isSolid && !gridMap[packKey(cx, y)].hasTop && gridMap[packKey(cx, y)].groupId == -1) {
+                    gridMap[packKey(cx, y)].geometry = GeometryType::FlatSurface;
+                    gridMap[packKey(cx, y)].groupId = grp.id;
+                    grp.cells.push_back({cx, y});
+                    cx += 1;
+                }
+                groups.push_back(std::move(grp));
+                continue;
+            }
+        }
+    }
+
+    report.detectedGroups = static_cast<int>(groups.size());
+
+    // 3. ROZPOZNAWANIE STYLU
+    StyleScores styleScores = evaluateStyle(allCells, groups);
+    report.style = styleScores.detected;
+
+    // 4. INTELIGENTNE DEKOROWANIE
+    std::vector<DecoPlanItem> plan = planDecorations(groups, styleScores.detected, maxToAdd);
+    report.plannedObjects = static_cast<int>(plan.size());
+
+    // 5. KONTROLA LICZBY OBIEKTÓW
+    int objectsBefore = static_cast<int>(editor->m_objects->count());
+    int actuallyAdded = 0;
+
+    for (const auto& item : plan) {
+        int currentCount = static_cast<int>(editor->m_objects->count());
+        if (currentCount >= MAX_SAFE_OBJECTS) {
+            log::warn("[GryzoAutoDecoMod] Osiagnieto bezpieczny limit obiektow ({}).", MAX_SAFE_OBJECTS);
+            break;
+        }
+
+        auto* newObj = editor->createObject(item.objectID, ccp(item.x, item.y));
+        if (newObj) {
+            newObj->setScale(item.scale);
+            newObj->setRotation(item.rotation);
+            newObj->setZOrder(item.zOrder);
+            actuallyAdded++;
+        }
+    }
+
+    int objectsAfter = static_cast<int>(editor->m_objects->count());
+    int realDelta = objectsAfter - objectsBefore;
+    report.actuallyAddedObjects = realDelta;
+
+    log::info(
+        "[GryzoAutoDecoMod] Styl: {} | Grupy: {} | Plan: {} | Faktycznie dodano: {} (licznik: {})",
+        styleToString(report.style),
+        report.detectedGroups,
+        report.plannedObjects,
+        realDelta,
+        actuallyAdded
+    );
+
+    return report;
+}
 
 } // namespace gryzo::deco
