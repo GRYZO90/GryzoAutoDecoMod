@@ -1,8 +1,8 @@
 #pragma once
 
-#include <Geode/Geode.hpp>
-
 #include "Generator.hpp"
+#include "Bridge.hpp"
+#include "Presets.hpp"
 
 #include <array>
 
@@ -14,7 +14,7 @@ public:
     ~DecoPopup() override;
 
 protected:
-    bool init();
+    bool init() override;
 
     void loadState();
     void saveState();
@@ -31,7 +31,7 @@ protected:
     void onUndo(cocos2d::CCObject*);
     void onRemoveAll(cocos2d::CCObject*);
 
-    autodeco::Options m_opt;
+    gryzo::deco::Options m_opt;
 
     cocos2d::CCLabelBMFont* m_presetLabel = nullptr;
     cocos2d::CCLabelBMFont* m_desc1 = nullptr;
