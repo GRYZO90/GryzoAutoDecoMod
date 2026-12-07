@@ -1,5 +1,5 @@
 #pragma once
-
+#include "Bridge.hpp"
 #include "Generator.hpp"
 #include "Presets.hpp"
 
