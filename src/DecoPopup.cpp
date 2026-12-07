@@ -17,22 +17,22 @@ bool g_open = false;
 struct ToggleDef {
     char const* label;
     char const* key;
-    bool autodeco::Options::* member;
+    bool gryzo::deco::Options::* member;
     bool defaultValue;
 };
 
 ToggleDef const kToggles[] = {
-    {"Outlines",      "opt-outlines",     &autodeco::Options::outlines,     true},
-    {"Glow",          "opt-glow",         &autodeco::Options::glow,         true},
-    {"Top Decor",     "opt-top",          &autodeco::Options::topDecor,     true},
-    {"Ground Decor",  "opt-ground",       &autodeco::Options::groundDecor,  true},
-    {"Hanging Decor", "opt-hang",         &autodeco::Options::hangDecor,    true},
-    {"Side Decor",    "opt-side",         &autodeco::Options::sideDecor,    false},
-    {"Props",         "opt-props",        &autodeco::Options::props,        true},
-    {"Background",    "opt-background",   &autodeco::Options::background,   true},
-    {"Theme Colors",  "opt-colors",       &autodeco::Options::colors,       true},
-    {"Selected Only", "opt-selected",     &autodeco::Options::selectedOnly, false},
-    {"Replace Last",  "opt-replace",      &autodeco::Options::replaceLast,  true},
+    {"Outlines",      "opt-outlines",     &gryzo::deco::Options::outlines,     true},
+    {"Glow",          "opt-glow",         &gryzo::deco::Options::glow,         true},
+    {"Top Decor",     "opt-top",          &gryzo::deco::Options::topDecor,     true},
+    {"Ground Decor",  "opt-ground",       &gryzo::deco::Options::groundDecor,  true},
+    {"Hanging Decor", "opt-hang",         &gryzo::deco::Options::hangDecor,    true},
+    {"Side Decor",    "opt-side",         &gryzo::deco::Options::sideDecor,    false},
+    {"Props",         "opt-props",        &gryzo::deco::Options::props,        true},
+    {"Background",    "opt-background",   &gryzo::deco::Options::background,   true},
+    {"Theme Colors",  "opt-colors",       &gryzo::deco::Options::colors,       true},
+    {"Selected Only", "opt-selected",     &gryzo::deco::Options::selectedOnly, false},
+    {"Replace Last",  "opt-replace",      &gryzo::deco::Options::replaceLast,  true},
 };
 constexpr size_t kToggleCount = sizeof(kToggles) / sizeof(kToggles[0]);
 
@@ -61,7 +61,6 @@ DecoPopup* DecoPopup::create() {
 }
 
 bool DecoPopup::isOpen() { return g_open; }
-
 DecoPopup::~DecoPopup() { g_open = false; }
 
 bool DecoPopup::init() {
@@ -99,7 +98,7 @@ void DecoPopup::buildUI() {
         auto spr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
         spr->setFlipX(right);
         spr->setScale(0.8f);
-        return CCMenuItemSpriteExtra::create(spr, static_cast<CCObject*>(this), cb);
+        return CCMenuItemSpriteExtra::create(spr, this, cb);
     };
     m_buttonMenu->addChildAtPosition(makeArrow(false, menu_selector(DecoPopup::onPrevPreset)),
                                      Anchor::Center, {-150.f, 98.f});
@@ -135,7 +134,7 @@ void DecoPopup::buildUI() {
         float y = 14.f - row * 22.f;
 
         auto toggler = CCMenuItemToggler::createWithStandardSprites(
-            static_cast<CCObject*>(this), menu_selector(DecoPopup::onToggle), 0.55f);
+            this, menu_selector(DecoPopup::onToggle), 0.55f);
         toggler->setTag(static_cast<int>(i));
         toggler->toggle(m_opt.*(kToggles[i].member));
         m_buttonMenu->addChildAtPosition(toggler, Anchor::Center, {x, y});
@@ -151,7 +150,7 @@ void DecoPopup::buildUI() {
         auto spr = CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png");
         spr->setFlipX(right);
         spr->setScale(0.55f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, static_cast<CCObject*>(this), menu_selector(DecoPopup::onDensity));
+        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(DecoPopup::onDensity));
         btn->setTag(dir);
         return btn;
     };
@@ -161,7 +160,6 @@ void DecoPopup::buildUI() {
     m_densityLabel = makeLabel("", "bigFont.fnt", 0.4f);
     m_mainLayer->addChildAtPosition(m_densityLabel, Anchor::Center, {-25.f, -76.f});
 
-    // Seed + Roll
     auto seedTitle = makeLabel("Seed", "bigFont.fnt", 0.4f, true);
     m_mainLayer->addChildAtPosition(seedTitle, Anchor::Center, {60.f, -76.f});
 
@@ -169,99 +167,18 @@ void DecoPopup::buildUI() {
     m_mainLayer->addChildAtPosition(m_seedLabel, Anchor::Center, {140.f, -76.f});
 
     auto rollSpr = ButtonSprite::create("Roll", "goldFont.fnt", "GJ_button_01.png", 0.5f);
-    auto rollBtn = CCMenuItemSpriteExtra::create(rollSpr, static_cast<CCObject*>(this), menu_selector(DecoPopup::onRoll));
+    auto rollBtn = CCMenuItemSpriteExtra::create(rollSpr, this, menu_selector(DecoPopup::onRoll));
     m_buttonMenu->addChildAtPosition(rollBtn, Anchor::Center, {190.f, -76.f});
 
-    // Action buttons
     auto decorateBtn = CCMenuItemSpriteExtra::create(
         ButtonSprite::create("Decorate", "goldFont.fnt", "GJ_button_01.png", 0.85f),
-        static_cast<CCObject*>(this), menu_selector(DecoPopup::onDecorate));
+        this, menu_selector(DecoPopup::onDecorate));
     m_buttonMenu->addChildAtPosition(decorateBtn, Anchor::Bottom, {0.f, 36.f});
 
     auto undoBtn = CCMenuItemSpriteExtra::create(
         ButtonSprite::create("Undo", "goldFont.fnt", "GJ_button_01.png", 0.6f),
-        static_cast<CCObject*>(this), menu_selector(DecoPopup::onUndo));
+        this, menu_selector(DecoPopup::onUndo));
     m_buttonMenu->addChildAtPosition(undoBtn, Anchor::Bottom, {-80.f, 36.f});
 
     auto removeBtn = CCMenuItemSpriteExtra::create(
         ButtonSprite::create("Remove All", "goldFont.fnt", "GJ_button_01.png", 0.55f),
-        static_cast<CCObject*>(this), menu_selector(DecoPopup::onRemoveAll));
-    m_buttonMenu->addChildAtPosition(removeBtn, Anchor::Bottom, {80.f, 36.f});
-}
-
-void DecoPopup::refreshPreset() {
-    auto const& all = autodeco::presets();
-    if (all.empty()) return;
-
-    auto const& preset = all[static_cast<size_t>(m_opt.presetIndex)];
-    m_presetLabel->setString(preset.name.c_str());
-
-    // Opisy (jeśli są)
-    auto desc = preset.description;
-    auto pos = desc.find('\n');
-    if (pos != std::string::npos) {
-        m_desc1->setString(desc.substr(0, pos).c_str());
-        m_desc2->setString(desc.substr(pos + 1).c_str());
-    } else {
-        m_desc1->setString(desc.c_str());
-        m_desc2->setString("");
-    }
-
-    // Swatches (przykładowe kolory z palette)
-    // Możesz tu dodać aktualizację kolorów swatchy jeśli chcesz
-}
-
-void DecoPopup::refreshValues() {
-    m_densityLabel->setString(fmt::format("{:.0f}%", m_opt.density * 100.f).c_str());
-    m_seedLabel->setString(std::to_string(m_opt.seed).c_str());
-}
-
-// Handlery (pozostaw bez zmian jeśli już działają)
-void DecoPopup::onPrevPreset(CCObject*) {
-    int count = static_cast<int>(autodeco::presets().size());
-    m_opt.presetIndex = (m_opt.presetIndex - 1 + count) % count;
-    this->refreshPreset();
-    this->saveState();
-}
-
-void DecoPopup::onNextPreset(CCObject*) {
-    int count = static_cast<int>(autodeco::presets().size());
-    m_opt.presetIndex = (m_opt.presetIndex + 1) % count;
-    this->refreshPreset();
-    this->saveState();
-}
-
-void DecoPopup::onToggle(CCObject* sender) {
-    auto toggler = static_cast<CCMenuItemToggler*>(sender);
-    int idx = toggler->getTag();
-    if (idx >= 0 && idx < static_cast<int>(kToggleCount)) {
-        m_opt.*(kToggles[idx].member) = toggler->isToggled();
-        this->saveState();
-    }
-}
-
-void DecoPopup::onDensity(CCObject* sender) {
-    int dir = static_cast<CCNode*>(sender)->getTag();
-    m_opt.density = std::clamp(m_opt.density + dir * 0.05f, 0.05f, 1.f);
-    this->refreshValues();
-    this->saveState();
-}
-
-void DecoPopup::onRoll(CCObject*) {
-    m_opt.seed = randomSeed();
-    this->refreshValues();
-}
-
-void DecoPopup::onDecorate(CCObject*) {
-    this->saveState();
-    auto res = autodeco::decorateEditor(m_opt);
-    // Możesz tu dodać powiadomienie z res.message
-}
-
-void DecoPopup::onUndo(CCObject*) {
-    autodeco::removeDeco(true);
-}
-
-void DecoPopup::onRemoveAll(CCObject*) {
-    autodeco::removeDeco(false);
-}
