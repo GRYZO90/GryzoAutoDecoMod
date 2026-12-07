@@ -16,3 +16,4 @@ RunResult decorateEditor(Options const& opt);
 RunResult removeDeco(bool lastRunOnly);
 
 }  // namespace autodeco
+
