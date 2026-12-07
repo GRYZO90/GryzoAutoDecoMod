@@ -13,9 +13,23 @@ namespace gryzo::deco {
 
 namespace {
 
+struct PlacedRecord {
+    std::vector<GameObject*> objects;
+};
+
+std::vector<PlacedRecord> g_history;
+
 bool isSolidAt(const std::unordered_map<uint64_t, GridCell>& gridMap, int x, int y) {
     auto it = gridMap.find(packKey(x, y));
     return it != gridMap.end() && it->second.isSolid;
+}
+
+DecoStyle styleFromPresetName(const std::string& name) {
+    if (name == "Acheron") return DecoStyle::Acheron;
+    if (name == "Sonic Wave") return DecoStyle::SonicWave;
+    if (name == "Slaughterhouse") return DecoStyle::Slaughterhouse;
+    if (name == "Balanced") return DecoStyle::Balanced;
+    return DecoStyle::Balanced;
 }
 
 } // namespace
@@ -67,6 +81,53 @@ RunResult decorateEditor(Options const& opt) {
     return gen.runWithOptions(opt);
 }
 
+RunResult removeDeco(bool undoLast) {
+    RunResult res;
+    auto* editor = LevelEditorLayer::get();
+    if (!editor || !editor->m_objects) {
+        res.ok = false;
+        res.message = "Brak aktywnego edytora poziomu.";
+        return res;
+    }
+
+    int before = static_cast<int>(editor->m_objects->count());
+    int removed = 0;
+
+    if (undoLast) {
+        if (g_history.empty()) {
+            res.ok = false;
+            res.message = "Brak ostatniej generacji do cofniecia.";
+            return res;
+        }
+        auto batch = std::move(g_history.back());
+        g_history.pop_back();
+        for (auto* obj : batch.objects) {
+            if (obj && editor->m_objects->containsObject(obj)) {
+                editor->removeObject(obj, false);
+                removed++;
+            }
+        }
+    } else {
+        std::vector<GameObject*> toRemove;
+        for (auto* obj : CCArrayExt<GameObject*>(editor->m_objects)) {
+            if (obj && isDecoId(obj->m_objectID)) {
+                toRemove.push_back(obj);
+            }
+        }
+        for (auto* obj : toRemove) {
+            editor->removeObject(obj, false);
+            removed++;
+        }
+        g_history.clear();
+    }
+
+    int after = static_cast<int>(editor->m_objects->count());
+    res.actuallyAddedObjects = after - before;
+    res.ok = true;
+    res.message = fmt::format("Usunieto obiektow: {}", removed);
+    return res;
+}
+
 StyleScores AutoDecoGenerator::evaluateStyle(
     const std::vector<GridCell>& cells,
     const std::vector<GeometryGroup>& groups
@@ -115,20 +176,24 @@ StyleScores AutoDecoGenerator::evaluateStyle(
 std::vector<DecoPlanItem> AutoDecoGenerator::planDecorations(
     const std::vector<GeometryGroup>& groups,
     DecoStyle style,
-    int maxToAdd
+    int maxToAdd,
+    float density,
+    uint32_t seed
 ) const {
     std::vector<DecoPlanItem> plan;
     if (maxToAdd <= 0) return plan;
 
+    float clampedDensity = std::clamp(density, 0.05f, 1.0f);
     plan.reserve(groups.size() * 2);
 
     for (const auto& grp : groups) {
         if (static_cast<int>(plan.size()) >= maxToAdd) break;
         if (grp.cells.empty()) continue;
 
-        size_t seed = std::hash<int>{}(grp.startX) ^
-                      (std::hash<int>{}(grp.startY) << 1) ^
-                      static_cast<size_t>(grp.type);
+        size_t groupSeed = std::hash<int>{}(grp.startX) ^
+                           (std::hash<int>{}(grp.startY) << 1) ^
+                           static_cast<size_t>(grp.type) ^
+                           static_cast<size_t>(seed);
 
         int decoID = 175;
         float scale = 1.0f;
@@ -136,17 +201,17 @@ std::vector<DecoPlanItem> AutoDecoGenerator::planDecorations(
 
         switch (style) {
             case DecoStyle::Slaughterhouse:
-                decoID = (seed % 2 == 0) ? 175 : 176;
+                decoID = (groupSeed % 2 == 0) ? 175 : 176;
                 scale = 0.85f;
                 zOrder = 3;
                 break;
             case DecoStyle::SonicWave:
-                decoID = (seed % 2 == 0) ? 177 : 178;
+                decoID = (groupSeed % 2 == 0) ? 177 : 178;
                 scale = 1.0f;
                 zOrder = 2;
                 break;
             case DecoStyle::Acheron:
-                decoID = (seed % 2 == 0) ? 175 : 179;
+                decoID = (groupSeed % 2 == 0) ? 175 : 179;
                 scale = 0.9f;
                 zOrder = 2;
                 break;
@@ -161,16 +226,18 @@ std::vector<DecoPlanItem> AutoDecoGenerator::planDecorations(
         for (size_t i = 0; i < grp.cells.size(); ++i) {
             if (static_cast<int>(plan.size()) >= maxToAdd) break;
 
+            size_t itemHash = (groupSeed * 1315423911u) ^ (i * 2654435761u);
+            float roll = static_cast<float>(itemHash % 1000u) / 1000.0f;
+            if (roll > clampedDensity && i != 0) {
+                continue;
+            }
+
             int gx = grp.cells[i].first;
             int gy = grp.cells[i].second;
 
             float rot = 0.0f;
             if (grp.type == GeometryType::StairsUp) rot = -45.0f;
             else if (grp.type == GeometryType::StairsDown) rot = 45.0f;
-
-            if (grp.type == GeometryType::FlatSurface && (i % 2 == 1) && style == DecoStyle::SonicWave) {
-                continue;
-            }
 
             DecoPlanItem item;
             item.x = toWorldX(gx);
@@ -187,16 +254,21 @@ std::vector<DecoPlanItem> AutoDecoGenerator::planDecorations(
 }
 
 RunResult AutoDecoGenerator::runWithOptions(Options const& opt) {
-    return run(LevelEditorLayer::get(), opt.maxToAdd, opt.selectedOnly);
-}
-
-RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool selectedOnly) {
-    RunResult report;
+    auto* editor = LevelEditorLayer::get();
     if (!editor || !editor->m_objects) {
-        report.ok = false;
-        log::warn("[GryzoAutoDecoMod] Brak aktywnego LevelEditorLayer lub m_objects.");
-        return report;
+        RunResult res;
+        res.ok = false;
+        res.message = "Brak aktywnego edytora poziomu.";
+        return res;
     }
+
+    if (opt.replaceLast && !g_history.empty()) {
+        removeDeco(true);
+    }
+
+    int limit = std::max(opt.maxToAdd, opt.maxObjects);
+    RunResult report = run(editor, limit, opt.selectedOnly);
+    if (!report.ok) return report;
 
     // 1. ANALIZA BLOKÓW
     std::unordered_map<uint64_t, GridCell> gridMap;
@@ -205,7 +277,7 @@ RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool se
 
     for (auto* obj : CCArrayExt<GameObject*>(editor->m_objects)) {
         if (!obj) continue;
-        if (selectedOnly && !obj->m_isSelected) continue;
+        if (opt.selectedOnly && !obj->m_isSelected) continue;
 
         int id = obj->m_objectID;
         auto pos = obj->getPosition();
@@ -234,6 +306,7 @@ RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool se
 
     report.analyzedBlocks = static_cast<int>(gridMap.size());
     if (!hasAny) {
+        report.message = "Nie znaleziono blokow do przeanalizowania.";
         return report;
     }
 
@@ -393,15 +466,23 @@ RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool se
 
     // 3. ROZPOZNAWANIE STYLU
     StyleScores styleScores = evaluateStyle(allCells, groups);
-    report.styleName = styleToString(styleScores.detected);
+    DecoStyle activeStyle = styleScores.detected;
+    if (!opt.presetOverride.empty()) {
+        activeStyle = styleFromPresetName(opt.presetOverride);
+    } else if (!opt.preset.empty()) {
+        activeStyle = styleFromPresetName(opt.preset);
+    }
+    report.styleName = styleToString(activeStyle);
 
     // 4. INTELIGENTNE DEKOROWANIE
-    std::vector<DecoPlanItem> plan = planDecorations(groups, styleScores.detected, maxToAdd);
+    std::vector<DecoPlanItem> plan = planDecorations(groups, activeStyle, limit, opt.density, opt.seed);
     report.plannedObjects = static_cast<int>(plan.size());
 
     // 5. KONTROLA LICZBY OBIEKTÓW
     int objectsBefore = static_cast<int>(editor->m_objects->count());
     int actuallyAdded = 0;
+    PlacedRecord record;
+    record.objects.reserve(plan.size());
 
     for (const auto& item : plan) {
         int currentCount = static_cast<int>(editor->m_objects->count());
@@ -415,13 +496,25 @@ RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool se
             newObj->setScale(item.scale);
             newObj->setRotation(item.rotation);
             newObj->setZOrder(item.zOrder);
+            record.objects.push_back(newObj);
             actuallyAdded++;
         }
+    }
+
+    if (!record.objects.empty()) {
+        g_history.push_back(std::move(record));
     }
 
     int objectsAfter = static_cast<int>(editor->m_objects->count());
     int realDelta = objectsAfter - objectsBefore;
     report.actuallyAddedObjects = realDelta;
+    report.ok = true;
+    report.message = fmt::format(
+        "Styl: {} | Grupy: {} | Dodano: {}",
+        report.styleName,
+        report.detectedGroups,
+        realDelta
+    );
 
     log::info(
         "[GryzoAutoDecoMod] Styl: {} | Grupy: {} | Plan: {} | Faktycznie dodano: {} (licznik: {})",
@@ -432,6 +525,23 @@ RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool se
         actuallyAdded
     );
 
+    return report;
+}
+
+RunResult AutoDecoGenerator::run(LevelEditorLayer* editor, int maxToAdd, bool selectedOnly) {
+    RunResult report;
+    if (!editor || !editor->m_objects) {
+        report.ok = false;
+        report.message = "Brak aktywnego LevelEditorLayer lub m_objects.";
+        log::warn("[GryzoAutoDecoMod] Brak aktywnego LevelEditorLayer lub m_objects.");
+        return report;
+    }
+
+    report.analyzedBlocks = static_cast<int>(editor->m_objects->count());
+    report.ok = true;
+    report.message = "Analiza gotowa.";
+    (void)maxToAdd;
+    (void)selectedOnly;
     return report;
 }
 
